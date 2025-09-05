@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>MapVGL</title>
+    <meta http-equiv="X-UA-Compatible" content="IE=Edge">
+    <meta name="viewport" content="initial-scale=1.0, user-scalable=no">
+    <style>
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+        }
+
+        #map_container {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+        }
+    </style>
+
+    <script src="//mapopen.bj.bcebos.com/github/BMapGLLib/TrackAnimation/src/TrackAnimation.min.js"></script>
+
+    <script src="//api.map.baidu.com/api?v=1.0&type=webgl&ak=STHSPrOL7QFb5iLxqyLhNv9PLmOserSq"></script>
+    <script src="https://mapv.baidu.com/gl/examples/static/common.js"></script>
+    {#    <script src="static/common.js"></script>#}
+    <script src="//mapv.baidu.com/build/mapv.min.js"></script>
+    <script src="https://unpkg.com/mapvgl@1.0.0-beta.168/dist/mapvgl.min.js"></script>
+</head>
+<body>
+<div id="map_container"></div>
+<form id="selected" action="getSelectedNode" method="post" style="display:none">
+    <label for="nodelist">{% csrf_token %}</label>
+    <input id="nodelist" type="text" name="selectednodelist" value="">
+    <input id="option" type="text" name="option" value="">
+</form>
+<form id="flush" action="/" method="get" style="display:none">
+    <label for="nodelist">{% csrf_token %}</label>
+</form>
+<button onclick="submit_()">提交</button>
+<button onclick="flush()">刷新</button>
+<script>
+    var option ={{ option }};
+    var map = initMap({
+        center: [parseFloat(option[1]), parseFloat(option[0])],
+        zoom: parseFloat(option[2]),
+        style: 'midnight',
+        skyColors: [
+            // 地面颜色
+            'rgba(226, 237, 248, 0)',
+            // 天空颜色
+            'rgba(186, 211, 252, 1)'
+        ]
+
+    });
+    map.enableScrollWheelZoom(true);     // 开启鼠标滚轮缩放
+    map.addControl(new BMapGL.CityListControl());
+    map.addControl(new BMapGL.ScaleControl());
+    map.addControl(new BMapGL.MapTypeControl());
+    map.addControl(new BMapGL.ZoomControl());
+
+    var vm = window.vm;
+    var data = [];
+    var datalist = {{ data }};
+    i = 0
+    while (i < datalist.length) {
+        data.push({
+            geometry: {
+                type: 'Point',
+                coordinates: datalist[i]
+            },
+            properties: {
+                color: 1,
+                size: 15
+            }
+        });
+        i++;
+    }
+
+    data.push({
+        geometry: {
+            type: 'Point',
+            coordinates: [116.4113018, 39.91927195]
+        },
+        properties: {
+            color: 0,
+            size: 20
+        }
+    });
+    var roaddata1 ={{ road1 }};
+    var roaddata2 ={{ road2 }};
+    for (i = 0; i < roaddata1.length; i++) {
+        if (i === 0) {
+            data[roaddata1[i]].properties.color = 2;
+            continue;
+        }
+        if (i === roaddata1.length - 1) {
+            data[roaddata1[i]].properties.color = 4;
+            continue;
+        }
+        data[roaddata1[i]].properties.color = 3;
+    }
+
+
+    var linedata1 = [];
+    for (i = 0; i < roaddata1.length - 1; i++) {
+        linedata1.push({
+            geometry: {
+                type: 'LineString',
+                style: 'arrow',
+                coordinates: [data[roaddata1[i]].geometry.coordinates, data[roaddata1[i + 1]].geometry.coordinates]
+            }
+        })
+    }
+
+    var linedata2 = [];
+    for (i = 0; i < roaddata2.length - 1; i++) {
+        linedata2.push({
+            geometry: {
+                type: 'LineString',
+                style: 'arrow',
+                coordinates: [data[roaddata2[i]].geometry.coordinates, data[roaddata2[i + 1]].geometry.coordinates]
+            }
+        })
+    }
+
+
+    var citys = [
+        '北京', '天津', '上海', '重庆', '石家庄', '太原', '呼和浩特', '哈尔滨',
+        '长春', '沈阳', '济南', '南京', '合肥', '杭州', '南昌', '福州', '郑州',
+        '武汉', '长沙', '广州', '南宁', '西安', '银川', '兰州', '西宁', '乌鲁木齐',
+        '成都', '贵阳', '昆明', '拉萨', '海口'
+    ];
+
+    function getColor(val) {
+        if (val === 0) return "black";
+        else if (val === 1) return "grey";
+        else if (val === 2) return "green";
+        else if (val === 3) return "red";
+        else if (val === 4) return "blue";
+    }
+
+    // 构造数据
+    var selectednode = []
+
+    var view = new mapvgl.View({
+        map: map
+    });
+    view.startAnimation();
+    var pointLayer = new mapvgl.PointLayer({
+        size: function (data) {
+            return data.properties.size
+        },
+        color: function (data) {
+            return getColor(data.properties.color)
+        },
+        enablePicked: true, // 是否可以拾取
+        selectedIndex: -1, // 选中数据项索引
+        selectedColor: '#ff0000', // 选中项颜色
+        autoSelect: true, // 根据鼠标位置来自动设置选中项
+        onClick: (e) => { // 点击事件
+
+        },
+    });
+    var lineLayer1 = new mapvgl.LineLayer({
+        blend: 'lighter',
+        style: 'road',
+        width: 9,
+        color: 'rgba(208,24,39,0.8)',
+        animation: true,
+        {#duration: 2,//动画速度#}
+        {#interval: 0.07,//粒子大小#}
+    });
+    var lineLayer2 = new mapvgl.LineLayer({
+        blend: 'lighter',
+        style: 'road',
+        width: 9,
+        color: 'rgba(24,76,208,0.8)',
+        animation: true,
+        {#duration: 2,//动画速度#}
+        {#interval: 0.07,//粒子大小#}
+    });
+
+    // 获取点标记列表
+    view.addLayer(pointLayer);
+    view.addLayer(lineLayer1);
+    view.addLayer(lineLayer2);
+    pointLayer.setData(data);
+    lineLayer1.setData(linedata1);
+    lineLayer2.setData(linedata2);
+
+    function submit_() {
+        document.getElementById("nodelist").value = selectednode;
+        document.getElementById("option").value = [map.getCenter().lat, map.getCenter().lng, map.getZoom()]
+        document.getElementById("selected").submit();
+    }
+
+    function flush() {
+        document.getElementById("flush").submit();
+    }
+
+
+</script>
+</body>
+</html>
